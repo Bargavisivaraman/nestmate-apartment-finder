@@ -91,4 +91,19 @@ describe("PUT /api/roommate", () => {
     expect(res.status).toBe(400);
     expect(upsert).not.toHaveBeenCalled();
   });
+
+  it("rejects a budget range whose max is below its min", async () => {
+    const res = await PUT(
+      putRequest({ ...basePayload, budgetMin: 2000, budgetMax: 800 }),
+    );
+    expect(res.status).toBe(400);
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("accepts an exact single-point budget (min equals max)", async () => {
+    const res = await PUT(
+      putRequest({ ...basePayload, budgetMin: 1500, budgetMax: 1500 }),
+    );
+    expect(res.status).toBe(200);
+  });
 });

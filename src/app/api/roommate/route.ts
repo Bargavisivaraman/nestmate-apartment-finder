@@ -16,6 +16,9 @@ const schema = z.object({
   bio: z.string().max(500).nullish(),
   city: z.string().nullish(),
   interests: z.string().optional(),
+}).refine((p) => p.budgetMax >= p.budgetMin, {
+  message: "Max budget must be at least the min budget",
+  path: ["budgetMax"],
 });
 
 export async function GET() {

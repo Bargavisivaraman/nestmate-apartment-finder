@@ -124,7 +124,73 @@ export async function evaluateLifestyleFit(params: {
   return { ...localLifestyleFit(params), source: "local" };
 }
 
+export interface IcebreakerDraft {
+  message: string;
+  source: "openai" | "local";
+}
+
+export interface IcebreakerParams {
+  senderName: string;
+  matchName: string;
+  sharedInterests: string[];
+  highlights: string[]; // pre-phrased compatibility highlights, no budget data
+}
+
+export async function draftIcebreaker(
+  params: IcebreakerParams,
+): Promise<IcebreakerDraft> {
+  if (client) {
+    try {
+      const out = await chat(
+        "You write warm, concise first messages between potential roommates on a housing app. Write 2-3 sentences in the sender's voice, mention one or two of the provided shared interests or compatibility highlights, and end with a light question. No emojis. Never mention money, rent, or budgets. Respond with the message text only, no quotes or preamble.",
+        [
+          `Sender first name: ${params.senderName || "(not provided)"}`,
+          `Recipient first name: ${params.matchName || "(not provided)"}`,
+          `Shared interests: ${params.sharedInterests.join(", ") || "none"}`,
+          `Compatibility highlights: ${params.highlights.join("; ") || "none"}`,
+        ].join("\n"),
+      );
+      const message = out.trim();
+      if (message) return { message, source: "openai" };
+    } catch {
+      // fall through to local
+    }
+  }
+  return { message: localIcebreaker(params), source: "local" };
+}
+
 // ---------------- local fallbacks ----------------
+
+function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0] || "";
+}
+
+function localIcebreaker(params: IcebreakerParams): string {
+  const to = firstName(params.matchName) || "there";
+  const from = firstName(params.senderName);
+  const shared = params.sharedInterests.slice(0, 2);
+  const highlights = params.highlights.slice(0, 2);
+
+  const opener = from
+    ? `Hi ${to}, I'm ${from} and your roommate profile caught my eye.`
+    : `Hi ${to}, your roommate profile caught my eye.`;
+
+  let middle: string;
+  if (shared.length >= 2) {
+    middle = `It looks like we're both into ${shared[0]} and ${shared[1]}, which would make sharing a place a lot more fun.`;
+  } else if (shared.length === 1) {
+    middle = `I noticed we share an interest in ${shared[0]}, which seems like a great starting point.`;
+  } else if (highlights.length >= 2) {
+    middle = `Our profiles suggest we have ${highlights[0]} and ${highlights[1]}, which bodes well for living together.`;
+  } else if (highlights.length === 1) {
+    middle = `Our profiles suggest we have ${highlights[0]}, which bodes well for living together.`;
+  } else {
+    middle = `Our living preferences seem to line up pretty well.`;
+  }
+
+  const closer = "Would you be open to chatting about potentially rooming together?";
+  return `${opener} ${middle} ${closer}`;
+}
 
 function localLeaseSummary(text: string): Omit<LeaseSummary, "source"> {
   const lower = text.toLowerCase();

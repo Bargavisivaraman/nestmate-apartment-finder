@@ -2,7 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, MessageSquare, Moon, Sparkles, Sun, Users } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Loader2,
+  MessageSquare,
+  Moon,
+  Sparkles,
+  Sun,
+  Users,
+  Wand2,
+} from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -23,11 +33,55 @@ interface Match {
   compatibility: CompatibilityResult;
 }
 
+interface DraftState {
+  loading?: boolean;
+  text?: string;
+  error?: string;
+  copied?: boolean;
+}
+
 export function RoommateMatches() {
   const router = useRouter();
   const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, DraftState>>({});
+
+  async function draftIntro(userId: string) {
+    setDrafts((d) => ({ ...d, [userId]: { loading: true } }));
+    try {
+      const r = await fetch("/api/ai/icebreaker", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ matchUserId: userId }),
+      });
+      if (!r.ok) {
+        const data = await r.json().catch(() => ({}));
+        throw new Error(data.error || "Could not draft an intro right now.");
+      }
+      const data = await r.json();
+      setDrafts((d) => ({ ...d, [userId]: { text: data.message } }));
+    } catch (e) {
+      setDrafts((d) => ({
+        ...d,
+        [userId]: {
+          error: e instanceof Error ? e.message : "Could not draft an intro right now.",
+        },
+      }));
+    }
+  }
+
+  async function copyDraft(userId: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setDrafts((d) => ({ ...d, [userId]: { ...d[userId], copied: true } }));
+      setTimeout(() => {
+        setDrafts((d) => ({ ...d, [userId]: { ...d[userId], copied: false } }));
+      }, 2000);
+    } catch {
+      // Clipboard unavailable (e.g. insecure context); the text stays visible.
+    }
+  }
 
   useEffect(() => {
     fetch("/api/roommate/matches")
@@ -138,13 +192,63 @@ export function RoommateMatches() {
               </div>
             )}
 
-            <Button
-              variant="outline"
-              className="w-full gap-2"
-              onClick={() => router.push(`/messages?to=${m.user.id}`)}
-            >
-              <MessageSquare className="h-4 w-4" /> Message
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                className="flex-1 gap-2"
+                disabled={drafts[m.user.id]?.loading}
+                onClick={() => draftIntro(m.user.id)}
+              >
+                {drafts[m.user.id]?.loading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Wand2 className="h-4 w-4" />
+                )}
+                Draft an intro
+              </Button>
+              <Button
+                variant="outline"
+                className="flex-1 gap-2"
+                onClick={() => router.push(`/messages?to=${m.user.id}`)}
+              >
+                <MessageSquare className="h-4 w-4" /> Message
+              </Button>
+            </div>
+
+            {drafts[m.user.id]?.error && (
+              <p className="text-xs text-destructive">{drafts[m.user.id].error}</p>
+            )}
+
+            {drafts[m.user.id]?.text && (
+              <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
+                <p className="text-sm">{drafts[m.user.id].text}</p>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="gap-1.5"
+                    onClick={() => copyDraft(m.user.id, drafts[m.user.id].text!)}
+                  >
+                    {drafts[m.user.id]?.copied ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" /> Copy
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => router.push(`/messages?to=${m.user.id}`)}
+                  >
+                    Open conversation
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       ))}
